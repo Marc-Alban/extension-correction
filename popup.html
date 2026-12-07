@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 <head>
     <meta charset="UTF-8">
     <style>
@@ -7,6 +7,17 @@
             width: 300px;
             padding: 15px;
             font-family: Arial, sans-serif;
+            color: #202124;
+        }
+        h2 {
+            margin: 0 0 4px;
+            font-size: 16px;
+            color: #1a73e8;
+        }
+        .hint {
+            margin: 0 0 4px;
+            font-size: 12px;
+            color: #5f6368;
         }
         .container {
             display: flex;
@@ -20,6 +31,13 @@
             border: 1px solid #ccc;
             border-radius: 4px;
             resize: vertical;
+            font: inherit;
+            box-sizing: border-box;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: #1a73e8;
+            box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.2);
         }
         button {
             padding: 8px 16px;
@@ -28,26 +46,53 @@
             border: none;
             border-radius: 4px;
             cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.2s ease;
         }
         button:hover {
             background-color: #1557b0;
         }
+        button:focus-visible {
+            outline: 3px solid #1557b0;
+            outline-offset: 2px;
+        }
+        button:disabled {
+            background-color: #9aa0a6;
+            cursor: default;
+        }
         .result {
-            margin-top: 10px;
+            margin-top: 2px;
             padding: 8px;
             border: 1px solid #ccc;
             border-radius: 4px;
             background-color: #f8f9fa;
+            font-size: 14px;
+            word-break: break-word;
+        }
+        .result.ok {
+            border-color: #188038;
+            background-color: #e6f4ea;
+        }
+        .result.error {
+            border-color: #b3261e;
+            background-color: #fdecea;
+        }
+        .empty-state {
+            margin: 0;
+            font-size: 12px;
+            color: #5f6368;
         }
     </style>
 </head>
 <body>
     <div class="container">
         <h2>Correcteur de texte</h2>
-        <textarea id="textInput" placeholder="Entrez votre texte ici..."></textarea>
+        <p class="hint">Correction orthographique via LanguageTool (français).</p>
+        <textarea id="textInput" placeholder="Entrez votre texte ici..." aria-label="Texte à corriger"></textarea>
         <button id="correctButton">Corriger</button>
-        <div id="result" class="result" style="display: none;"></div>
+        <div id="result" class="result" style="display: none;" aria-live="polite"></div>
+        <p id="emptyState" class="empty-state">Aucun texte à corriger pour le moment.</p>
     </div>
     <script src="popup.js"></script>
 </body>
-</html> 
+</html>
