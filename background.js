@@ -6,7 +6,6 @@ chrome.runtime.onInstalled.addListener(() => {
             title: 'Corriger le texte',
             contexts: ['selection']
         });
-        console.log('Menu contextuel créé avec succès');
     } catch (error) {
         console.error('Erreur lors de la création du menu:', error);
     }
@@ -27,7 +26,6 @@ function preserveCase(original, replacement) {
 
 // Fonction de correction de texte
 async function correctText(text) {
-    console.log('Tentative de correction du texte:', text);
     try {
         const response = await fetch(LANGUAGETOOL_API, {
             method: 'POST',
@@ -43,96 +41,60 @@ async function correctText(text) {
 
         const data = await response.json();
         let correctedText = text;
-        
-        // Corrections courantes en français
-        const commonFixes = {
-            'est di': 'et dis',
-            'est de': 'et dis',
-            'fait': 'fais',
-            'faits': 'fais',
-            'de plutot': 'plutôt',
-            'plutot': 'plutôt'
-        };
 
-        // Détection des questions
-        const questionPatterns = [
-            /\b(que|quoi|comment|pourquoi|où|quand|qui)\b/i,
-            /\b(fais|fait|vas|vais|peux|peut|dois|doit|es|est|as|a)-tu\b/i,
-            /\b(tu .+(quoi|que|où|comment|pourquoi|quand))\b/i
-        ];
-
-        // Appliquer les corrections courantes
-        for (const [wrong, right] of Object.entries(commonFixes)) {
-            const regex = new RegExp(`\\b${wrong}\\b`, 'gi');
-            correctedText = correctedText.replace(regex, right);
-        }
-        
+        // Pas de règle de remplacement locale : toutes les corrections
+        // proviennent des suggestions de l'API LanguageTool.
         if (data.matches && data.matches.length > 0) {
             const matches = data.matches.sort((a, b) => b.offset - a.offset);
-            
+
             for (const match of matches) {
                 if (match.replacements && match.replacements.length > 0) {
                     const originalPart = correctedText.substring(match.offset, match.offset + match.length);
                     const replacement = match.replacements[0].value;
                     const preservedCaseReplacement = preserveCase(originalPart, replacement);
-                    
-                    correctedText = correctedText.substring(0, match.offset) + 
-                                  preservedCaseReplacement + 
+
+                    correctedText = correctedText.substring(0, match.offset) +
+                                  preservedCaseReplacement +
                                   correctedText.substring(match.offset + match.length);
                 }
             }
 
             // Correction de la ponctuation française
             correctedText = correctedText
-                .replace(/\s*([.,!?:;])\s*/g, '$1 ') // Espace après la ponctuation
-                .replace(/\s+([.,!?:;])/g, '$1') // Pas d'espace avant la ponctuation simple
-                .replace(/\s*([!?:;])\s*/g, ' $1 ') // Espace avant et après la ponctuation double
-                .trim();
-
-            // Première lettre en majuscule uniquement au début d'une phrase
-            correctedText = correctedText.split(/([.!?]\s+)/).map((part, index) => {
-                if (index === 0 || /[.!?]\s+$/.test(correctedText.split(/([.!?]\s+)/)[index-1])) {
-                    return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
-                }
-                return part;
-            }).join('');
-
-            // Vérification finale de la ponctuation
-            const isQuestion = questionPatterns.some(pattern => pattern.test(correctedText));
-            if (!correctedText.match(/[.!?]$/)) {
-                if (isQuestion) {
-                    correctedText = correctedText.trim() + ' ?';
-                } else {
-                    correctedText = correctedText.trim() + '.';
-                }
-            } else if (isQuestion && !correctedText.endsWith('?')) {
-                correctedText = correctedText.replace(/[.!]$/, ' ?');
-            }
+                .replace(/\s*([.,;:!?])/g, '$1')
+                .replace(/([.,;:!?])(?=[^\s])/g, '$1 ')
+                .replace(/\s+([!?])/g, ' $1');
         }
 
         return correctedText;
     } catch (error) {
         console.error('Erreur lors de la correction:', error);
-        throw error;
+        return null;
     }
 }
 
-// Gestion du clic sur le menu contextuel
-chrome.contextMenus.onClicked.addListener((info, tab) => {
-    if (info.menuItemId === 'correctText' && info.selectionText) {
-        console.log('Texte sélectionné:', info.selectionText);
-        
-        correctText(info.selectionText)
-            .then(correctedText => {
-                console.log('Texte corrigé:', correctedText);
-                return chrome.tabs.sendMessage(tab.id, {
-                    action: 'replaceText',
-                    correctedText: correctedText,
-                    originalText: info.selectionText
-                });
-            })
-            .catch(error => {
-                console.error('Erreur dans le processus de correction:', error);
-            });
+// Action du menu contextuel : correction du texte sélectionné
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+    if (info.menuItemId !== 'correctText' || !tab || !tab.id) return;
+
+    const text = (info.selectionText || '').trim();
+    if (!text) return;
+
+    const correctedText = await correctText(text);
+    if (!correctedText || correctedText === text) return;
+
+    try {
+        // Injection à la demande du script de remplacement, limité à l'onglet actif
+        await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            files: ['content.js']
+        });
+        await chrome.tabs.sendMessage(tab.id, {
+            action: 'replaceText',
+            originalText: text,
+            correctedText: correctedText
+        });
+    } catch (error) {
+        console.error('Erreur lors du remplacement du texte:', error);
     }
-}); 
+});
